@@ -1,0 +1,16 @@
+{
+  "name": "loom",
+  "owner": {
+    "name": "NovusEdge",
+    "url": "https://github.com/NovusEdge"
+  },
+  "description": "Collision checks and a tested-tree gate for parallel subagent waves.",
+  "plugins": [
+    {
+      "name": "loom",
+      "source": "./",
+      "description": "Checks parallel subagent waves for collisions, gates the next wave on a tested tree, and runs a shared board.",
+      "keywords": ["subagents", "parallel", "waves", "git", "hooks", "mcp"]
+    }
+  ]
+}

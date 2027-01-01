@@ -18,10 +18,17 @@ A *coding agent* is a subagent whose brief claims files with an `Owns:` line, or
 
 ## Install
 
-loom is not in a plugin marketplace yet. Clone this repository and start Claude Code with:
+In Claude Code 2.1.275 or later:
 
-```sh
-claude --plugin-dir /path/to/loom
+```
+/plugin install loom --marketplace NovusEdge/loom
+```
+
+On older versions, add the marketplace first:
+
+```
+/plugin marketplace add NovusEdge/loom
+/plugin install loom@loom
 ```
 
 ## Set up a repository
