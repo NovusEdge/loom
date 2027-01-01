@@ -121,7 +121,7 @@ def new_agent(*, agent_id: str, parent_agent_id: str | None, label: str, coding:
         "state": "running", "coding": coding, "globs": globs, "inherited": inherited, "exports": exports,
         "reads": reads, "board": board, "result_file": result_file, "started_ms": started_ms, "wave": wave,
         "repo_root": repo_root, "blocks": 0, "stop_allowed": False, "handback_denied": False,
-        "worktree": None, "base_head": base_head, "strays": [], "cursor": cursor,
+        "worktree": None, "worktree_base": None, "base_head": base_head, "strays": [], "cursor": cursor,
         "is_teammate": is_teammate,
     }
 

@@ -14,19 +14,20 @@ def subagent_stop(req: dict) -> dict:
     if not seen:
         return {}
     # The cwd can be another repo than the agent's (main `cd`-ed away), so only a worktree of its own counts.
-    # Unlocked: repo_root is fixed at spawn, and git must run outside the lock.
-    worktree = None
+    # Unlocked: repo_root and started_ms are fixed while the agent runs, and git must run outside the lock.
+    worktree = worktree_base = None
     repo_root = seen["repo_root"]
     if repo_root and not seen["worktree"] and req.get("cwd"):
         top = git.toplevel(req["cwd"])
         if top and top != repo_root and git.same_repo(top, repo_root):
             worktree = top
+            worktree_base = git.head_at(top, seen["started_ms"])
     with state.locked(sid) as doc:
         rec = doc["agents"].get(agent_id)
         if rec is None:
             return {}
         if worktree and not rec["worktree"]:
-            rec["worktree"] = worktree
+            rec.update(worktree=worktree, worktree_base=worktree_base)
         file_state = state.result_file_state(rec)
         # stop_hook_active is not consulted: another plugin's stop hook can set it before loom has blocked.
         if file_state not in (None, "ok"):

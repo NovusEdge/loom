@@ -241,6 +241,50 @@ def test_close_notice_reports_bash_strays_in_a_worktree_but_not_the_result_file(
     assert "Dirty worktree: a1." in text
 
 
+def git_at(seconds, where, *args):
+    """Run git with the reflog dated `seconds` from now, which is what dates a commit against a spawn."""
+    env = {**os.environ, "GIT_COMMITTER_DATE": f"@{int(time.time()) + seconds} +0000"}
+    subprocess.run(["git", "-C", str(where), *args], check=True, capture_output=True, env=env)
+
+
+@pytest.mark.parametrize("added_at, adopted_by", [(-100, "subagent_stop"), (5, "write")],
+                         ids=["worktree older than the spawn", "worktree added after the spawn"])
+def test_close_notice_leaves_out_commits_the_branch_had_before_the_spawn(sid, gated, tmp_path, added_at,
+                                                                         adopted_by):
+    git_at(-200, gated, "switch", "-qc", "t1")
+    (gated / "src/cli/b.ts").write_text("an earlier agent's commit\n")
+    git_at(-200, gated, "commit", "-qam", "earlier")
+    git_at(-200, gated, "switch", "-q", "main")
+    wt = (tmp_path / "wt").resolve()
+    if added_at < 0:
+        git_at(added_at, gated, "worktree", "add", "-q", str(wt), "t1")
+    dispatch(sid, gated, "a1", "Owns: src/board/**")
+    if added_at > 0:
+        git_at(added_at, gated, "worktree", "add", "-q", str(wt), "t1")
+    (wt / "docs/x.md").write_text("this agent, outside its globs\n")
+    git_at(10, wt, "commit", "-qam", "mine")
+    (wt / "src/board/a.py").write_text("this agent, inside its globs\n")
+    call(adopted_by, session_id=sid, agent_id="a1", cwd=str(wt), path=str(wt / "src/board/a.py"))
+    stop(sid, "a1")
+    assert "Writes outside Owns: a1: docs/x.md (worktree changes)\n" in claimed(sid)
+
+
+def test_close_notice_leaves_out_commits_the_agent_removed_from_its_branch(sid, gated, tmp_path):
+    git_at(-200, gated, "switch", "-qc", "stale")
+    (gated / "src/cli/b.ts").write_text("an earlier agent's commit\n")
+    git_at(-200, gated, "commit", "-qam", "earlier")
+    git_at(-200, gated, "switch", "-q", "main")
+    wt = (tmp_path / "wt").resolve()
+    git_at(-100, gated, "worktree", "add", "-q", str(wt), "stale")
+    dispatch(sid, gated, "a1", "Owns: src/board/**")
+    git_at(10, wt, "reset", "-q", "--hard", "main")
+    (wt / "docs/x.md").write_text("this agent, outside its globs\n")
+    git_at(10, wt, "commit", "-qam", "mine")
+    call("subagent_stop", session_id=sid, agent_id="a1", cwd=str(wt))
+    stop(sid, "a1")
+    assert "Writes outside Owns: a1: docs/x.md (worktree changes)\n" in claimed(sid)
+
+
 def test_join_after_a_member_stopped_says_its_work_is_untested(sid, gated):
     dispatch(sid, gated, "a1", "Owns: src/board/**", desc="one")
     dispatch(sid, gated, "a2", "Owns: src/cli/**", desc="two")

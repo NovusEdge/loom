@@ -83,6 +83,13 @@ def head(root: str) -> str | None:
     return _line(_git(root, "rev-parse", "--verify", "-q", "HEAD"))
 
 
+def head_at(worktree: str, time_ms: int) -> str | None:
+    """HEAD of `worktree` at that time, from its reflog. None when there is no reflog to read."""
+    # A time before the first entry gives the commit the reflog starts from, which for a worktree added
+    # later is the commit it started on. Git trusts entry dates, so a backdated commit can be picked.
+    return _line(_git(worktree, "rev-parse", "--verify", "-q", f"HEAD@{{{time_ms // 1000}}}"))
+
+
 def tracked_files(root: str) -> list[str]:
     return _z(_git(root, "ls-files", "-z"))
 
@@ -128,7 +135,8 @@ def changed_files(worktree: str, base: str | None) -> list[str]:
     status = _git(worktree, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames")
     paths = {entry[3:] for entry in _z(status)}
     if base:
-        paths.update(_z(_git(worktree, "diff", "--name-only", "--no-renames", "-z", base, "HEAD")))
+        # From the merge base: commits the agent dropped or left behind since `base` are not its changes.
+        paths.update(_z(_git(worktree, "diff", "--name-only", "--no-renames", "-z", f"{base}...HEAD")))
     return sorted(paths)
 
 

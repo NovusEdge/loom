@@ -298,7 +298,7 @@ def spawn_record(req: dict) -> dict:
             if claim:
                 if claim["wave"] != rec["wave"]:
                     # Strays and worktree belong to the earlier wave's notice.
-                    rec.update(strays=[], worktree=None, base_head=base_head)
+                    rec.update(strays=[], worktree=None, worktree_base=None, base_head=base_head)
                 rec.update(coding=True, globs=claim["globs"], inherited=claim["inherited"],
                            exports=claim["exports"], reads=claim["reads"], wave=claim["wave"])
         else:
@@ -332,8 +332,17 @@ def _agent_line(rec: dict) -> str:
     return line
 
 
+def _diff_base(rec: dict) -> str | None:
+    """Runs git: call with the lock released."""
+    # base_head is main's HEAD, so on a branch with earlier commits it blames them on this agent.
+    # It stands in only without a reflog. The lookup is retried because it can have timed out at adoption.
+    return (rec.get("worktree_base")
+            or git.head_at(rec["worktree"], rec["started_ms"])
+            or rec["base_head"])
+
+
 def _fact_key(rec: dict) -> tuple:
-    return rec["agent_id"], rec["worktree"], rec["base_head"]
+    return rec["agent_id"], rec["worktree"], rec.get("worktree_base"), rec["base_head"]
 
 
 def _worktree_facts(members: list[dict]) -> dict[tuple, dict]:
@@ -343,7 +352,7 @@ def _worktree_facts(members: list[dict]) -> dict[tuple, dict]:
         worktree = rec["worktree"]
         if worktree:
             facts[_fact_key(rec)] = {
-                "changed": git.changed_files(worktree, rec["base_head"]),
+                "changed": git.changed_files(worktree, _diff_base(rec)),
                 "unreached": git.reachable(rec["repo_root"], worktree) is False,
                 "dirty": git.is_dirty(worktree),
                 "partial": git.out_of_time(),

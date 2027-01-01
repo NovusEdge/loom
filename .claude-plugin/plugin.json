@@ -1,1 +1,1 @@
-{ "name": "loom", "version": "0.1.1", "description": "Checks parallel subagent waves for collisions, gates the next wave on a tested tree, and runs a shared board.", "author": { "name": "NovusEdge" }, "license": "Apache-2.0" }
+{ "name": "loom", "version": "0.1.2", "description": "Checks parallel subagent waves for collisions, gates the next wave on a tested tree, and runs a shared board.", "author": { "name": "NovusEdge" }, "license": "Apache-2.0" }
