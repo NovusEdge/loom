@@ -1,0 +1,9 @@
+#!/bin/sh
+# The venv lives under the state root so a plugin update does not reinstall it.
+root=$(dirname "$(dirname "$(readlink -f "$0")")")
+venv="${LOOM_STATE:-$HOME/.local/state/loom}/venv"
+# Not `uv run`: it exports VIRTUAL_ENV and PATH, and `loom test` would hand them to the repo's
+# suite, whose own `uv run` would then sync the repo into this venv.
+UV_PROJECT_ENVIRONMENT="$venv" uv sync --quiet --frozen --no-dev --project "$root" >&2 || exit 1
+# -P: otherwise a `loom/` or `click.py` in the user's repo shadows the real module.
+exec "$venv/bin/python" -P -m loom.cli "$@"

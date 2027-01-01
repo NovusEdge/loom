@@ -1,0 +1,1 @@
+{"mcpServers": {"loom": {"command": "${CLAUDE_PLUGIN_ROOT}/bin/loom", "args": ["mcp"]}}}

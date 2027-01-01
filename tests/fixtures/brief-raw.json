@@ -1,0 +1,21 @@
+{
+  "relative_minutes": {"Deadline": "+25m", "Result file": null},
+  "relative_hours_minutes": {"Deadline": "+1h30m", "Result file": null},
+  "clock_across_midnight": {"Deadline": "0:20.", "Result file": null},
+  "clock_later_today": {"Deadline": "01:30", "Result file": null},
+  "clock_past_by_20_minutes_rejected": {"Deadline": "23:57", "Result file": null},
+  "iso_with_offset": {"Deadline": "2027-01-01T01:30+02:00", "Result file": null},
+  "iso_other_offset_shown_in_spawn_offset": {"Deadline": "2026-12-31T23:30+00:00", "Result file": null},
+  "iso_naive_rejected": {"Deadline": "2027-01-01T01:30", "Result file": null},
+  "unparseable_rejected": {"Deadline": "when done", "Result file": null},
+  "fenced_line_ignored": {"Deadline": null, "Result file": null},
+  "mid_line_ignored": {"Deadline": null, "Result file": null},
+  "indented_line_counts": {"Deadline": "+5m", "Result file": null},
+  "first_match_wins": {"Deadline": "+10m", "Result file": null},
+  "inherits_parent_deadline": {"Deadline": null, "Result file": null},
+  "own_line_beats_parent": {"Deadline": "+10m", "Result file": null},
+  "rejected_line_does_not_inherit": {"Deadline": "soon", "Result file": null},
+  "teammate_gets_no_deadline": {"Deadline": "+25m", "Result file": null},
+  "result_file_tilde_in_backticks": {"Deadline": null, "Result file": "`~/notes/r.md`"},
+  "result_file_relative_ignored": {"Deadline": null, "Result file": "notes/r.md"}
+}
