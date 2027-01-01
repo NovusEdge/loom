@@ -10,15 +10,23 @@ def _block_text(rec: dict) -> str:
 def subagent_stop(req: dict) -> dict:
     sid, agent_id = req["session_id"], req["agent_id"]
     # SubagentStop also fires for internal and workflow agents that have no record.
-    if agent_id not in state.read(sid)["agents"]:
+    seen = state.read(sid)["agents"].get(agent_id)
+    if not seen:
         return {}
-    top = git.toplevel(req["cwd"]) if req.get("cwd") else None
+    # The cwd can be another repo than the agent's (main `cd`-ed away), so only a worktree of its own counts.
+    # Unlocked: repo_root is fixed at spawn, and git must run outside the lock.
+    worktree = None
+    repo_root = seen["repo_root"]
+    if repo_root and not seen["worktree"] and req.get("cwd"):
+        top = git.toplevel(req["cwd"])
+        if top and top != repo_root and git.same_repo(top, repo_root):
+            worktree = top
     with state.locked(sid) as doc:
         rec = doc["agents"].get(agent_id)
         if rec is None:
             return {}
-        if top and top != rec["repo_root"] and not rec["worktree"]:
-            rec["worktree"] = top
+        if worktree and not rec["worktree"]:
+            rec["worktree"] = worktree
         file_state = state.result_file_state(rec)
         # stop_hook_active is not consulted: another plugin's stop hook can set it before loom has blocked.
         if file_state not in (None, "ok"):

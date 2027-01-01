@@ -149,7 +149,7 @@ export const register: Register = on => {
     adopt(check)
     if (check?.deny) return { deny: check.deny }
     // Toast here, not at PostToolUse: that runs only when a foreground agent has already finished.
-    for (const warning of check?.warnings ?? []) $.ui.toast(warning, { timeoutMs: 10_000 })
+    for (const warning of check?.warnings ?? []) $.ui.toast(warning, { timeoutMs: 30_000 })
     const spawnedMs = await $.clock.now()
     let agentId: string | undefined
     let r

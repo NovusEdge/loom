@@ -5,17 +5,6 @@ import os
 from loom import git, overlap, state
 
 
-def _common_dir(top: str) -> str | None:
-    return git._line(git._git(top, "rev-parse", "--path-format=absolute", "--git-common-dir"))
-
-
-def _same_repo(top: str, repo_root: str) -> bool:
-    if top == repo_root:
-        return True
-    common = _common_dir(top)
-    return common is not None and common == _common_dir(repo_root)
-
-
 def write(req: dict) -> dict:
     sid, agent_id = req["session_id"], req["agent_id"]
     # Unlocked: coding, repo_root, globs and result_file are fixed at spawn, and git must run outside the lock.
@@ -26,7 +15,7 @@ def write(req: dict) -> dict:
     path = os.path.realpath(req["path"])
     top = git.toplevel(path)
     # The brief tells the agent to write its result file, wherever that is.
-    if not top or path == rec["result_file"] or not _same_repo(top, rec["repo_root"]):
+    if not top or path == rec["result_file"] or not git.same_repo(top,rec["repo_root"]):
         return {}
 
     rel = os.path.relpath(path, top)

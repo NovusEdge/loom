@@ -30,6 +30,22 @@ def _has_test(root: str | None, session_id: str) -> bool:
     return bool(config and config.get("test"))
 
 
+def _main_root(cwd: str, gate_root: str | None, session_id: str) -> tuple[str | None, bool, str | None]:
+    """(root, has_test, cwd_root) for a main dispatch. Main's cwd is wherever its shell last `cd`-ed, so a
+    cwd without a test command must not switch off a gate the session already applies."""
+    cwd_root = git.toplevel(cwd)
+    if _has_test(cwd_root, session_id):
+        return cwd_root, True, cwd_root
+    if _has_test(gate_root, session_id):
+        return gate_root, True, cwd_root
+    return cwd_root, False, cwd_root
+
+
+def _nested_root(cwd: str, parent: dict | None) -> str | None:
+    """A nested agent works where its parent does; its cwd is main's, which may be another repo."""
+    return parent["repo_root"] if parent else git.toplevel(cwd)
+
+
 def _open_wave(doc: dict) -> dict | None:
     return doc["waves"][-1] if doc["waves"] and doc["waves"][-1]["closed_ms"] is None else None
 
@@ -190,12 +206,17 @@ def spawn_check(req: dict) -> dict:
 
     # git runs here because no subprocess may run while the lock is held.
     is_main = parent_id is None
-    root = git.toplevel(req["cwd"])
+    moved = None
+    if is_main:
+        root, has_test, cwd_root = _main_root(req["cwd"], snapshot["gate_root"], sid)
+        if has_test and root != cwd_root:
+            moved = f"loom: main's directory is {cwd_root or req['cwd']}; the gate still applies to {root}."
+    else:
+        root, has_test = _nested_root(req["cwd"], snapshot["agents"].get(parent_id)), False
     # The digest is read only to open a wave: it hashes the whole diff and every untracked file.
     needs_digest = bool(root) and is_main and not _open_wave(snapshot)
     digest = git.tree_digest(root) if needs_digest else None
     tracked = git.tracked_files(root) if root else []
-    has_test = is_main and _has_test(root, sid)
 
     key = uuid.uuid4().hex
     gate_off = False
@@ -207,12 +228,19 @@ def spawn_check(req: dict) -> dict:
                 if not wave and is_main:
                     allowed, verdict = gate_verdict(doc, digest, has_test)
                     if not allowed:
-                        return {"deny": verdict, "warnings": [], "notice": closed}
+                        # Without the repo, main would run `loom test` in the directory it is in now.
+                        deny = f"{verdict}\n{moved}" if moved else verdict
+                        return {"deny": deny, "warnings": [], "notice": closed}
                     wave = {"n": len(doc["waves"]) + 1, "opened_ms": _now_ms(), "closed_ms": None,
                             "verdict": verdict,
                             "override_reason": doc["override"] if verdict == "override" else None,
                             "members": [], "stopped_before_join": []}
                     doc["waves"].append(wave)
+                    if has_test:
+                        doc["gate_root"] = root
+                    # Once per wave: joins would repeat it for every agent.
+                    if moved:
+                        warnings.append(moved)
                     if verdict == "override":
                         doc["override"] = None
                     if not has_test and not doc["gate_off_noticed"]:
@@ -221,7 +249,8 @@ def spawn_check(req: dict) -> dict:
                         doc["gate_off_noticed"] = gate_off = True
                 # A nested dispatch with no open wave stays outside any wave: opening one here would skip the gate.
                 entry = {"wave": wave["n"] if wave else None, "label": description, **claim,
-                         "parent_agent_id": parent_id, "resume_agent_id": resume_id, "ms": _now_ms()}
+                         "parent_agent_id": parent_id, "resume_agent_id": resume_id, "ms": _now_ms(),
+                         "repo_root": root}
                 found = _wave_warnings(doc, wave, entry, tracked)
                 doc["warnings"] += [{"wave": entry["wave"], "text": text} for text in found]
                 doc["pending"][key] = entry
@@ -239,8 +268,18 @@ def spawn_record(req: dict) -> dict:
     resume_id, parent_id = req.get("resume_agent_id"), req.get("parent_agent_id")
     lines = briefs.brief_lines(req["prompt"])
     result_file = briefs.normalise_path(lines.get("Result file", ""))
-    prior = state.read(sid)["agents"].get(resume_id)
-    root = prior["repo_root"] if prior else git.toplevel(req["cwd"])
+    snapshot = state.read(sid)
+    prior = snapshot["agents"].get(resume_id)
+    # The repo the wave was gated and collision-checked on; resolved again only if spawn_check left nothing.
+    checked = snapshot["pending"].get(req.get("pending_key"))
+    if prior:
+        root = prior["repo_root"]
+    elif checked:
+        root = checked["repo_root"]
+    elif parent_id is None:
+        root = _main_root(req["cwd"], snapshot["gate_root"], sid)[0]
+    else:
+        root = _nested_root(req["cwd"], snapshot["agents"].get(parent_id))
     base_head = git.head(root) if root else None
     with state.locked(sid) as doc:
         claim = doc["pending"].pop(req.get("pending_key"), None)

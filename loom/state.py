@@ -54,7 +54,7 @@ def check_agent_id(agent_id: str) -> str:
 
 def empty_doc() -> dict:
     return {"v": VERSION, "agents": {}, "pending": {}, "waves": [], "override": None, "tests": [],
-            "warnings": [], "coding_stopped": False, "gate_off_noticed": False}
+            "warnings": [], "coding_stopped": False, "gate_off_noticed": False, "gate_root": None}
 
 
 def _atomic_write(path: Path, text: str) -> None:

@@ -67,6 +67,18 @@ def toplevel(path: str) -> str | None:
     return _line(_git(d, "rev-parse", "--show-toplevel")) if d else None
 
 
+def common_dir(top: str) -> str | None:
+    return _line(_git(top, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+
+
+def same_repo(top: str, repo_root: str) -> bool:
+    """True when `top` is `repo_root` or another worktree of the same repo."""
+    if top == repo_root:
+        return True
+    common = common_dir(top)
+    return common is not None and common == common_dir(repo_root)
+
+
 def head(root: str) -> str | None:
     return _line(_git(root, "rev-parse", "--verify", "-q", "HEAD"))
 

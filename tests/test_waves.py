@@ -309,6 +309,83 @@ def test_dispatch_denied_by_core_gives_the_override_and_the_wave_number_back(sid
     assert [(w["n"], w["verdict"]) for w in state.read(sid)["waves"]] == [(1, "first"), (2, "override")]
 
 
+def untested_repo(path):
+    subprocess.run(["git", "init", "-q", str(path)], check=True)
+    return path
+
+
+def test_gate_stays_on_the_sessions_repo_when_main_leaves_it(sid, gated, tmp_path):
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    other = untested_repo(tmp_path / "other")
+    root = str(gated.resolve())
+    dispatch(sid, gated, "a1", "Owns: src/board/**")
+    stop(sid, "a1")
+    claimed(sid)
+    for cwd in (plain, other):
+        deny = dispatch(sid, cwd, "a2", "Owns: src/cli/**")["deny"]
+        assert f"the gate still applies to {root}" in deny
+    passing(sid, gated)
+    out = dispatch(sid, plain, "a2", "Owns: src/cli/**")
+    assert f"main's directory is {plain}; the gate still applies to {root}." in "\n".join(out["warnings"])
+    assert state.read(sid)["agents"]["a2"]["repo_root"] == root
+    # A join repeats nothing: the wave's first dispatch already told main.
+    assert "main's directory" not in "\n".join(dispatch(sid, plain, "a3", "Owns: docs/**")["warnings"])
+    stop(sid, "a2")
+    stop(sid, "a3")
+    assert "opens once `loom test` passes" in claimed(sid)
+
+
+def gated_repo(path):
+    untested_repo(path)
+    (path / ".claude").mkdir()
+    (path / ".claude/loom.toml").write_text('test = "true"\n')
+    return path
+
+
+def test_only_a_wave_that_opens_moves_the_gate_to_another_repo(sid, gated, tmp_path):
+    other = gated_repo(tmp_path / "other")
+    dispatch(sid, gated, "a1", "Owns: src/board/**")
+    stop(sid, "a1")
+    passing(sid, gated)
+    assert "deny" in dispatch(sid, other, "a2", "Owns: src/cli/**")
+    assert "deny" not in dispatch(sid, tmp_path, "a2", "Owns: src/cli/**")
+    stop(sid, "a2")
+    passing(sid, other)
+    assert "deny" not in dispatch(sid, other, "a3", "Owns: src/cli/**")
+    stop(sid, "a3")
+    (other / "edit.txt").write_text("x")
+    # The first repo's pass still matches its tree, but the gate is on the second one now.
+    assert "deny" in dispatch(sid, tmp_path, "a4", "Owns: src/cli/**")
+
+
+def test_agent_is_recorded_on_the_repo_its_spawn_was_checked_on(sid, gated, tmp_path):
+    other = gated_repo(tmp_path / "other")
+    chk =check(sid, gated, "Owns: src/cli/**", "a1")
+    call("spawn_record", session_id=sid, cwd=str(other), parent_agent_id=None, resume_agent_id=None,
+         prompt="Owns: src/cli/**", description="a1", is_teammate=False, pending_key=chk["pending_key"],
+         agent_id="a1", spawned_ms=int(time.time() * 1000))
+    assert state.read(sid)["agents"]["a1"]["repo_root"] == str(gated.resolve())
+
+
+def test_nested_agent_takes_its_parents_repo_when_main_has_moved(sid, gated, tmp_path):
+    other = untested_repo(tmp_path / "other")
+    dispatch(sid, gated, "a1", "Owns: src/board/**")
+    dispatch(sid, other, "a1c", "Help with tests.", parent="a1")
+    assert state.read(sid)["agents"]["a1c"]["repo_root"] == str(gated.resolve())
+
+
+def test_stop_in_another_repo_is_not_taken_for_the_agents_worktree(sid, gated, tmp_path):
+    other = untested_repo(tmp_path / "other")
+    (other / "dirty.txt").write_text("not this agent's")
+    dispatch(sid, gated, "a1", "Owns: src/board/**")
+    call("subagent_stop", session_id=sid, agent_id="a1", cwd=str(other))
+    stop(sid, "a1")
+    text = claimed(sid)
+    assert "wave 1 closed" in text
+    assert "dirty.txt" not in text and "Dirty worktree" not in text
+
+
 def test_gate_off_notice_is_flagged_for_delivery(sid, repo):
     assert check(sid, repo, "Owns: src/board/**", "a1")["notice"] is True
 
